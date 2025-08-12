@@ -15,7 +15,22 @@ export default function App() {
   });
   const [spawnRate, setSpawnRate] = useState(700);
   const [gameTime, setGameTime] = useState(0);
+  const [screenSize, setScreenSize] = useState('desktop');
   const gameAreaRef = useRef(null);
+
+  // Detect screen size
+  useEffect(() => {
+    const handleResize = () => {
+      const width = window.innerWidth;
+      if (width < 640) setScreenSize('mobile');
+      else if (width < 1024) setScreenSize('tablet');
+      else setScreenSize('desktop');
+    };
+
+    handleResize();
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
 
   // Simple sound effects using Web Audio API
   const playSound = (frequency, duration, type = 'sine') => {
@@ -106,12 +121,15 @@ export default function App() {
       const id = Date.now() + Math.random();
       const isGolden = Math.random() < 0.15;
       
-      // Avoid spawning on the cow mascot area (bottom left 96x96 pixels)
+      // Adjust spawn area based on screen size
+      const cowAreaSize = screenSize === 'mobile' ? 60 : 96;
+      const itemSize = screenSize === 'mobile' ? 32 : 48;
+      
       let x, y;
       do {
-        x = Math.random() * (areaWidth - 50);
-        y = Math.random() * (areaHeight - 50);
-      } while (x < 96 && y > areaHeight - 96); // Avoid cow area
+        x = Math.random() * (areaWidth - itemSize);
+        y = Math.random() * (areaHeight - itemSize);
+      } while (x < cowAreaSize && y > areaHeight - cowAreaSize);
 
       setMilkBottles((prev) => [...prev, { id, x, y, isGolden }]);
 
@@ -123,14 +141,14 @@ export default function App() {
     }, spawnRate);
 
     return () => clearInterval(spawnInterval);
-  }, [gameActive, spawnRate, activePowerUps.slowMotion]);
+  }, [gameActive, spawnRate, activePowerUps.slowMotion, screenSize]);
 
   // Spawn power-ups (increased frequency)
   useEffect(() => {
     if (!gameActive) return;
 
     const powerUpInterval = setInterval(() => {
-      if (Math.random() < 0.3) { // Increased to 30% chance every 3 seconds
+      if (Math.random() < 0.3) {
         const gameArea = gameAreaRef.current;
         if (!gameArea) return;
 
@@ -141,24 +159,27 @@ export default function App() {
 
         const id = Date.now() + Math.random();
         
-        // Avoid spawning on the cow mascot area
+        // Adjust spawn area based on screen size
+        const cowAreaSize = screenSize === 'mobile' ? 60 : 96;
+        const itemSize = screenSize === 'mobile' ? 32 : 40;
+        
         let x, y;
         do {
-          x = Math.random() * (areaWidth - 50);
-          y = Math.random() * (areaHeight - 50);
-        } while (x < 96 && y > areaHeight - 96);
+          x = Math.random() * (areaWidth - itemSize);
+          y = Math.random() * (areaHeight - itemSize);
+        } while (x < cowAreaSize && y > areaHeight - cowAreaSize);
 
         setPowerUps((prev) => [...prev, { id, x, y, type }]);
 
-        // Remove after 5s (increased duration)
+        // Remove after 5s
         setTimeout(() => {
           setPowerUps((prev) => prev.filter((powerUp) => powerUp.id !== id));
         }, 5000);
       }
-    }, 2000); // Reduced interval to 2 seconds
+    }, 2000);
 
     return () => clearInterval(powerUpInterval);
-  }, [gameActive]);
+  }, [gameActive, screenSize]);
 
   // Create particle effect
   const createParticles = (x, y, color, count = 8) => {
@@ -187,9 +208,9 @@ export default function App() {
     
     // Sound effects
     if (isGolden) {
-      playSound(800, 0.3, 'square'); // Higher pitch for golden
+      playSound(800, 0.3, 'square');
     } else {
-      playSound(400, 0.2, 'sine'); // Lower pitch for regular
+      playSound(400, 0.2, 'sine');
     }
 
     // Particle effects
@@ -238,7 +259,7 @@ export default function App() {
             ...particle,
             x: particle.x + particle.vx,
             y: particle.y + particle.vy,
-            vy: particle.vy + 0.5, // gravity
+            vy: particle.vy + 0.5,
             life: particle.life - 0.02
           }))
           .filter(particle => particle.life > 0)
@@ -253,49 +274,129 @@ export default function App() {
     e.preventDefault();
   };
 
+  // Handle Moo click
+  const handleMooClick = () => {
+    window.open('https://x.com/lamumudotxyz', '_blank');
+  };
+
+  // Handle Tweet Score
+  const handleTweetScore = () => {
+    const gameUrl = window.location.href; // Will be replaced with actual deployed URL
+    const tweetText = `I just finished playing Moo Rush on ${gameUrl} with a score of ${score}! 🐮 @lamumudotxyz`;
+    const tweetUrl = `https://twitter.com/intent/tweet?text=${encodeURIComponent(tweetText)}`;
+    window.open(tweetUrl, '_blank');
+  };
+
+  // Get responsive sizes
+  const getResponsiveSizes = () => {
+    switch(screenSize) {
+      case 'mobile':
+        return {
+          titleSize: 'text-2xl md:text-3xl',
+          scoreSize: 'text-lg md:text-xl',
+          gameArea: 'w-full h-[300px] md:h-[350px] max-w-[400px]',
+          cowSize: 'w-16 h-16 md:w-20 md:h-20',
+          cowEmoji: 'text-4xl md:text-5xl',
+          milkSize: 'w-8 h-8 md:w-10 md:h-10',
+          milkEmoji: 'text-2xl md:text-3xl',
+          powerUpSize: 'w-8 h-8 md:w-10 md:h-10',
+          powerUpEmoji: 'text-xl md:text-2xl',
+          buttonSize: 'px-4 py-2 md:px-6 md:py-3 text-sm md:text-lg'
+        };
+      case 'tablet':
+        return {
+          titleSize: 'text-3xl md:text-4xl',
+          scoreSize: 'text-xl md:text-2xl',
+          gameArea: 'w-full h-[400px] max-w-[500px]',
+          cowSize: 'w-20 h-20 md:w-24 md:h-24',
+          cowEmoji: 'text-5xl md:text-6xl',
+          milkSize: 'w-10 h-10 md:w-12 md:h-12',
+          milkEmoji: 'text-3xl md:text-4xl',
+          powerUpSize: 'w-10 h-10 md:w-12 md:h-12',
+          powerUpEmoji: 'text-2xl md:text-3xl',
+          buttonSize: 'px-5 py-3 md:px-6 md:py-3 text-base md:text-lg'
+        };
+      default: // desktop
+        return {
+          titleSize: 'text-4xl md:text-5xl',
+          scoreSize: 'text-xl md:text-2xl',
+          gameArea: 'w-full h-[400px] max-w-[500px]',
+          cowSize: 'w-24 h-24',
+          cowEmoji: 'text-6xl',
+          milkSize: 'w-12 h-12',
+          milkEmoji: 'text-4xl',
+          powerUpSize: 'w-10 h-10',
+          powerUpEmoji: 'text-3xl',
+          buttonSize: 'px-6 py-3 text-lg'
+        };
+    }
+  };
+
+  const sizes = getResponsiveSizes();
+
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center bg-gradient-to-r from-yellow-400 to-yellow-200 font-sans p-4">
-      <h1 className="text-4xl md:text-5xl font-black mb-3 flex items-center gap-2 text-center text-gray-800 tracking-wider">
-        🥛 MOO MILK RUSH 🐮
+    <div className="min-h-screen flex flex-col items-center justify-center bg-gradient-to-r from-yellow-400 to-yellow-200 font-sans p-2 sm:p-4">
+      <h1 className={`${sizes.titleSize} font-black mb-2 md:mb-3 flex items-center gap-1 md:gap-2 text-center text-gray-800 tracking-wider`}>
+        MOO RUSH BY OVERFLOW
       </h1>
 
-      {/* Separated score display with bold fonts */}
-      <div className="grid grid-cols-2 gap-8 mb-4 text-xl font-black text-gray-800">
+      {/* Responsive score display */}
+      <div className="grid grid-cols-2 gap-4 md:gap-8 mb-2 md:mb-4 text-sm md:text-xl font-black text-gray-800">
         <div className="text-center">
-          <div className="text-2xl font-black text-blue-600">Score</div>
-          <div className="text-3xl font-black text-blue-800">{score}</div>
+          <div className={`${sizes.scoreSize} font-black text-blue-600`}>Score</div>
+          <div className={`${sizes.scoreSize} font-black text-blue-800`}>{score}</div>
         </div>
         <div className="text-center">
-          <div className="text-2xl font-black text-green-600">High Score</div>
-          <div className="text-3xl font-black text-green-800">{highScore}</div>
+          <div className={`${sizes.scoreSize} font-black text-green-600`}>High Score</div>
+          <div className={`${sizes.scoreSize} font-black text-green-800`}>{highScore}</div>
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-8 mb-4 text-xl font-black text-gray-800">
+      <div className="grid grid-cols-2 gap-4 md:gap-8 mb-2 md:mb-4 text-sm md:text-xl font-black text-gray-800">
         <div className="text-center">
-          <div className="text-2xl font-black text-red-600">Time</div>
-          <div className="text-3xl font-black text-red-800">{timeLeft}s</div>
+          <div className={`${sizes.scoreSize} font-black text-red-600`}>Time</div>
+          <div className={`${sizes.scoreSize} font-black text-red-800`}>{timeLeft}s</div>
         </div>
         <div className="text-center">
-          <div className="text-2xl font-black text-purple-600">Speed</div>
-          <div className="text-3xl font-black text-purple-800">{Math.round(1000/spawnRate)}/s</div>
+          <div className={`${sizes.scoreSize} font-black text-purple-600`}>Speed</div>
+          <div className={`${sizes.scoreSize} font-black text-purple-800`}>{Math.round(1000/spawnRate)}/s</div>
+        </div>
+      </div>
+
+      {/* Social links - moved above game card */}
+      <div className="mb-2 md:mb-4 text-center">
+        <div className="text-xs md:text-sm font-black text-gray-700 flex flex-col md:flex-row gap-1 md:gap-4 justify-center items-center">
+          
+          <span className="text-purple-600">
+            <a 
+              href="https://x.com/ade_overflow" 
+              target="_blank" 
+              rel="noopener noreferrer"
+              className="text-purple-600 hover:text-purple-800 font-black text-md"
+            >
+              @ade_overflow
+            </a>
+          </span>
+          <span className="text-indigo-600">
+            Discord: Overflow001
+          </span>
         </div>
       </div>
 
       {/* Power-up indicators */}
-      <div className="flex gap-2 mb-4">
+      <div className="flex gap-1 md:gap-2 mb-2 md:mb-4 flex-wrap justify-center">
         {activePowerUps.doublePoints && (
-          <div className="bg-red-500 text-white px-3 py-1 rounded-full text-sm font-black animate-pulse">
+          <div className="bg-red-500 text-white px-2 py-1 md:px-3 md:py-1 rounded-full text-xs md:text-sm font-black animate-pulse">
             2x POINTS!
           </div>
         )}
         {activePowerUps.timeFreeze && (
-          <div className="bg-blue-500 text-white px-3 py-1 rounded-full text-sm font-black animate-pulse">
+          <div className="bg-blue-500 text-white px-2 py-1 md:px-3 md:py-1 rounded-full text-xs md:text-sm font-black animate-pulse">
             TIME FROZEN!
           </div>
         )}
         {activePowerUps.slowMotion && (
-          <div className="bg-purple-500 text-white px-3 py-1 rounded-full text-sm font-black animate-pulse">
+          <div className="bg-purple-500 text-white px-2 py-1 md:px-3 md:py-1 rounded-full text-xs md:text-sm font-black animate-pulse">
             SLOW MOTION!
           </div>
         )}
@@ -303,39 +404,43 @@ export default function App() {
 
       <div
         ref={gameAreaRef}
-        className="relative w-full max-w-[500px] h-[400px] bg-yellow-50 border-4 border-yellow-300 rounded-xl overflow-hidden shadow-xl"
+        className={`relative ${sizes.gameArea} bg-yellow-50 border-2 md:border-4 border-yellow-300 rounded-lg md:rounded-xl overflow-hidden shadow-lg md:shadow-xl`}
         onTouchStart={handleTouchStart}
       >
-        {/* Cow mascot (not apple) */}
-        <div className="absolute bottom-0 left-0 w-24 h-24 flex items-center justify-center z-10">
-          <span className="text-6xl animate-bounce">🐮</span>
+        {/* Clickable cow mascot */}
+        <div 
+          className={`absolute bottom-0 left-0 ${sizes.cowSize} flex items-center justify-center z-10 cursor-pointer hover:scale-110 transition-transform duration-200`}
+          onClick={handleMooClick}
+          title="Visit @lamumudotxyz on X"
+        >
+          <span className={`${sizes.cowEmoji} animate-bounce`}>🐮</span>
         </div>
 
-        {/* Milk bottles with better styling */}
+        {/* Responsive milk bottles */}
         {milkBottles.map((milk) => (
           <div
             key={milk.id}
-            className={`absolute w-12 h-12 cursor-pointer transition-all duration-150 hover:scale-110 ${
+            className={`absolute ${sizes.milkSize} cursor-pointer transition-all duration-150 hover:scale-110 ${
               milk.isGolden ? "drop-shadow-[0_0_10px_gold] animate-pulse" : ""
             } ${activePowerUps.slowMotion ? "animate-pulse" : ""}`}
             style={{ left: milk.x, top: milk.y }}
             onClick={() => collectMilk(milk.id, milk.isGolden, milk.x, milk.y)}
           >
-            <span className={`text-4xl ${milk.isGolden ? 'text-yellow-500' : 'text-blue-400'}`}>
+            <span className={`${sizes.milkEmoji} ${milk.isGolden ? 'text-yellow-500' : 'text-blue-400'}`}>
               {milk.isGolden ? '🥛' : '🥛'}
             </span>
           </div>
         ))}
 
-        {/* Power-ups with emoji icons */}
+        {/* Responsive power-ups */}
         {powerUps.map((powerUp) => (
           <div
             key={powerUp.id}
-            className="absolute w-10 h-10 cursor-pointer animate-bounce drop-shadow-[0_0_8px_#FF6B6B]"
+            className={`absolute ${sizes.powerUpSize} cursor-pointer animate-bounce drop-shadow-[0_0_8px_#FF6B6B]`}
             style={{ left: powerUp.x, top: powerUp.y }}
             onClick={() => collectPowerUp(powerUp.id, powerUp.type, powerUp.x, powerUp.y)}
           >
-            <span className="text-3xl">
+            <span className={sizes.powerUpEmoji}>
               {powerUp.type === 'doublePoints' ? '⚡' :
                powerUp.type === 'timeFreeze' ? '❄️' : '🐌'}
             </span>
@@ -346,7 +451,7 @@ export default function App() {
         {particles.map((particle) => (
           <div
             key={particle.id}
-            className="absolute w-2 h-2 rounded-full pointer-events-none"
+            className="absolute w-1 h-1 md:w-2 md:h-2 rounded-full pointer-events-none"
             style={{
               left: particle.x,
               top: particle.y,
@@ -357,26 +462,37 @@ export default function App() {
           />
         ))}
 
-        {/* Overlay */}
+        {/* Responsive overlay */}
         {!gameActive && (
           <div className="absolute inset-0 bg-white bg-opacity-90 flex items-center justify-center">
-            <div className="text-center">
-              <h2 className="text-2xl font-black mb-4 text-gray-800">
+            <div className="text-center p-4">
+              <h2 className="text-lg md:text-2xl font-black mb-2 md:mb-4 text-gray-800">
                 {timeLeft === 0 ? `GAME OVER! Score: ${score}` : "MOO MILK RUSH"}
               </h2>
-              <button
-                onClick={startGame}
-                className="px-6 py-3 bg-yellow-400 hover:bg-yellow-500 text-lg font-black rounded-lg shadow-md transition-colors text-gray-800"
-              >
-                {timeLeft === 0 ? "PLAY AGAIN" : "START GAME"}
-              </button>
+              <div className="flex flex-col gap-2 md:gap-3">
+                <button
+                  onClick={startGame}
+                  className={`${sizes.buttonSize} bg-yellow-400 hover:bg-yellow-500 font-black rounded-lg shadow-md transition-colors text-gray-800`}
+                >
+                  {timeLeft === 0 ? "PLAY AGAIN" : "START GAME"}
+                </button>
+                {timeLeft === 0 && (
+                  <button
+                    onClick={handleTweetScore}
+                    className={`${sizes.buttonSize} bg-blue-400 hover:bg-blue-500 font-black rounded-lg shadow-md transition-colors text-white flex items-center justify-center gap-2`}
+                  >
+                    <span>🐦</span>
+                    Tweet Score
+                  </button>
+                )}
+              </div>
             </div>
           </div>
         )}
       </div>
 
-      {/* Instructions */}
-      <div className="mt-4 text-sm text-gray-600 text-center max-w-md font-bold">
+      {/* Responsive instructions */}
+      <div className="mt-2 md:mb-4 text-xs md:text-sm text-gray-600 text-center max-w-md font-bold px-2">
         <p>Click milk bottles to collect points! 🥛</p>
         <p>Golden bottles = 5 points, Regular = 1 point</p>
         <p>Collect power-ups for special abilities!</p>

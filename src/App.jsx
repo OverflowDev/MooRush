@@ -16,6 +16,13 @@ export default function App() {
   const [spawnRate, setSpawnRate] = useState(700);
   const [gameTime, setGameTime] = useState(0);
   const [screenSize, setScreenSize] = useState('desktop');
+  const [combo, setCombo] = useState(0);
+  const [floatingScores, setFloatingScores] = useState([]);
+  const [confetti, setConfetti] = useState([]);
+  const [backgroundParticles, setBackgroundParticles] = useState([]);
+  const [mousePosition, setMousePosition] = useState({ x: 0, y: 0 });
+  const [screenShake, setScreenShake] = useState(false);
+  const [colorTheme, setColorTheme] = useState('default');
   const gameAreaRef = useRef(null);
 
   // Detect screen size
@@ -31,6 +38,74 @@ export default function App() {
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
   }, []);
+
+  // Mouse tracking for particle effects
+  useEffect(() => {
+    const handleMouseMove = (e) => {
+      setMousePosition({ x: e.clientX, y: e.clientY });
+    };
+
+    const handleTouchMove = (e) => {
+      const touch = e.touches[0];
+      setMousePosition({ x: touch.clientX, y: touch.clientY });
+    };
+
+    window.addEventListener('mousemove', handleMouseMove);
+    window.addEventListener('touchmove', handleTouchMove);
+    
+    return () => {
+      window.removeEventListener('mousemove', handleMouseMove);
+      window.removeEventListener('touchmove', handleTouchMove);
+    };
+  }, []);
+
+  // Background particles
+  useEffect(() => {
+    const interval = setInterval(() => {
+      if (gameActive) {
+        setBackgroundParticles(prev => [
+          ...prev,
+          {
+            id: Date.now() + Math.random(),
+            x: Math.random() * window.innerWidth,
+            y: window.innerHeight + 20,
+            vx: (Math.random() - 0.5) * 2,
+            vy: -Math.random() * 2 - 1,
+            size: Math.random() * 3 + 1,
+            opacity: Math.random() * 0.5 + 0.3
+          }
+        ]);
+      }
+    }, 2000);
+
+    return () => clearInterval(interval);
+  }, [gameActive]);
+
+  // Background particle animation
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setBackgroundParticles(prev => 
+        prev
+          .map(particle => ({
+            ...particle,
+            x: particle.x + particle.vx,
+            y: particle.y + particle.vy,
+            opacity: particle.opacity - 0.01
+          }))
+          .filter(particle => particle.y > -20 && particle.opacity > 0)
+      );
+    }, 50);
+
+    return () => clearInterval(interval);
+  }, []);
+
+  // Color theme based on score
+  useEffect(() => {
+    if (score >= 100) setColorTheme('golden');
+    else if (score >= 50) setColorTheme('silver');
+    else if (score >= 25) setColorTheme('bronze');
+    else setColorTheme('default');
+  }, [score]);
 
   // Simple sound effects using Web Audio API
   const playSound = (frequency, duration, type = 'sine') => {
@@ -61,13 +136,49 @@ export default function App() {
     if (saved) setHighScore(parseInt(saved));
   }, []);
 
-  // Save high score
+  // Save high score and trigger confetti
   useEffect(() => {
-    if (score > highScore) {
+    if (score > highScore && score > 0) {
       setHighScore(score);
       localStorage.setItem('mooMilkRushHighScore', score.toString());
+      createConfetti();
     }
   }, [score, highScore]);
+
+  // Create confetti
+  const createConfetti = () => {
+    const newConfetti = [];
+    for (let i = 0; i < 50; i++) {
+      newConfetti.push({
+        id: Date.now() + Math.random(),
+        x: Math.random() * window.innerWidth,
+        y: -10,
+        vx: (Math.random() - 0.5) * 10,
+        vy: Math.random() * 5 + 2,
+        color: ['#FFD700', '#FF6B6B', '#4ECDC4', '#45B7D1', '#96CEB4'][Math.floor(Math.random() * 5)],
+        size: Math.random() * 5 + 3
+      });
+    }
+    setConfetti(prev => [...prev, ...newConfetti]);
+  };
+
+  // Confetti animation
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setConfetti(prev => 
+        prev
+          .map(conf => ({
+            ...conf,
+            x: conf.x + conf.vx,
+            y: conf.y + conf.vy,
+            vy: conf.vy + 0.3
+          }))
+          .filter(conf => conf.y < window.innerHeight + 50)
+      );
+    }, 16);
+
+    return () => clearInterval(interval);
+  }, []);
 
   // Start game
   const startGame = () => {
@@ -77,6 +188,8 @@ export default function App() {
     setMilkBottles([]);
     setParticles([]);
     setPowerUps([]);
+    setCombo(0);
+    setFloatingScores([]);
     setActivePowerUps({
       doublePoints: false,
       timeFreeze: false,
@@ -84,6 +197,7 @@ export default function App() {
     });
     setSpawnRate(700);
     setGameTime(0);
+    setColorTheme('default');
   };
 
   // Timer with power-up effects
@@ -121,7 +235,6 @@ export default function App() {
       const id = Date.now() + Math.random();
       const isGolden = Math.random() < 0.15;
       
-      // Adjust spawn area based on screen size
       const cowAreaSize = screenSize === 'mobile' ? 60 : 96;
       const itemSize = screenSize === 'mobile' ? 32 : 48;
       
@@ -133,7 +246,6 @@ export default function App() {
 
       setMilkBottles((prev) => [...prev, { id, x, y, isGolden }]);
 
-      // Remove after 1s (or 2s if slow motion is active)
       const removeTime = activePowerUps.slowMotion ? 2000 : 1000;
       setTimeout(() => {
         setMilkBottles((prev) => prev.filter((milk) => milk.id !== id));
@@ -143,7 +255,7 @@ export default function App() {
     return () => clearInterval(spawnInterval);
   }, [gameActive, spawnRate, activePowerUps.slowMotion, screenSize]);
 
-  // Spawn power-ups (increased frequency)
+  // Spawn power-ups
   useEffect(() => {
     if (!gameActive) return;
 
@@ -159,7 +271,6 @@ export default function App() {
 
         const id = Date.now() + Math.random();
         
-        // Adjust spawn area based on screen size
         const cowAreaSize = screenSize === 'mobile' ? 60 : 96;
         const itemSize = screenSize === 'mobile' ? 32 : 40;
         
@@ -171,7 +282,6 @@ export default function App() {
 
         setPowerUps((prev) => [...prev, { id, x, y, type }]);
 
-        // Remove after 5s
         setTimeout(() => {
           setPowerUps((prev) => prev.filter((powerUp) => powerUp.id !== id));
         }, 5000);
@@ -198,6 +308,36 @@ export default function App() {
     setParticles((prev) => [...prev, ...newParticles]);
   };
 
+  // Create floating score
+  const createFloatingScore = (x, y, points, isGolden = false) => {
+    const newScore = {
+      id: Date.now() + Math.random(),
+      x: x + 25,
+      y: y - 20,
+      points,
+      isGolden,
+      life: 1
+    };
+    setFloatingScores(prev => [...prev, newScore]);
+  };
+
+  // Floating score animation
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setFloatingScores(prev => 
+        prev
+          .map(score => ({
+            ...score,
+            y: score.y - 1,
+            life: score.life - 0.02
+          }))
+          .filter(score => score.life > 0)
+      );
+    }, 16);
+
+    return () => clearInterval(interval);
+  }, []);
+
   // Handle milk collection
   const collectMilk = (id, isGolden, x, y) => {
     const basePoints = isGolden ? 5 : 1;
@@ -205,23 +345,26 @@ export default function App() {
     const points = basePoints * multiplier;
     
     setScore((s) => s + points);
+    setCombo(c => c + 1);
     
     // Sound effects
     if (isGolden) {
       playSound(800, 0.3, 'square');
+      setScreenShake(true);
+      setTimeout(() => setScreenShake(false), 200);
     } else {
       playSound(400, 0.2, 'sine');
     }
 
-    // Particle effects
+    // Visual effects
     createParticles(x, y, isGolden ? '#FFD700' : '#87CEEB', 12);
+    createFloatingScore(x, y, points, isGolden);
     
     setMilkBottles((prev) => prev.filter((milk) => milk.id !== id));
   };
 
   // Handle power-up collection
   const collectPowerUp = (id, type, x, y) => {
-    // Different sound for each power-up
     switch(type) {
       case 'doublePoints':
         playSound(600, 0.4, 'sawtooth');
@@ -234,13 +377,10 @@ export default function App() {
         break;
     }
 
-    // Activate power-up
     setActivePowerUps((prev) => ({ ...prev, [type]: true }));
-
-    // Particle effects
     createParticles(x, y, '#FF6B6B', 15);
+    createFloatingScore(x, y, 'POWER!', false);
 
-    // Deactivate after duration
     setTimeout(() => {
       setActivePowerUps((prev) => ({ ...prev, [type]: false }));
     }, type === 'timeFreeze' ? 5000 : 8000);
@@ -281,7 +421,7 @@ export default function App() {
 
   // Handle Tweet Score
   const handleTweetScore = () => {
-    const gameUrl = window.location.href; // Will be replaced with actual deployed URL
+    const gameUrl = window.location.href;
     const tweetText = `I just finished playing Moo Rush on ${gameUrl} with a score of ${score}! 🐮 @lamumudotxyz`;
     const tweetUrl = `https://twitter.com/intent/tweet?text=${encodeURIComponent(tweetText)}`;
     window.open(tweetUrl, '_blank');
@@ -316,7 +456,7 @@ export default function App() {
           powerUpEmoji: 'text-2xl md:text-3xl',
           buttonSize: 'px-5 py-3 md:px-6 md:py-3 text-base md:text-lg'
         };
-      default: // desktop
+      default:
         return {
           titleSize: 'text-4xl md:text-5xl',
           scoreSize: 'text-xl md:text-2xl',
@@ -334,21 +474,89 @@ export default function App() {
 
   const sizes = getResponsiveSizes();
 
+  // Get theme colors
+  const getThemeColors = () => {
+    switch(colorTheme) {
+      case 'golden':
+        return {
+          bg: 'from-yellow-400 via-orange-400 to-yellow-200',
+          border: 'border-yellow-500',
+          text: 'text-yellow-800'
+        };
+      case 'silver':
+        return {
+          bg: 'from-gray-300 via-gray-400 to-gray-200',
+          border: 'border-gray-500',
+          text: 'text-gray-800'
+        };
+      case 'bronze':
+        return {
+          bg: 'from-orange-400 via-red-400 to-orange-200',
+          border: 'border-orange-500',
+          text: 'text-orange-800'
+        };
+      default:
+        return {
+          bg: 'from-yellow-400 to-yellow-200',
+          border: 'border-yellow-300',
+          text: 'text-gray-800'
+        };
+    }
+  };
+
+  const theme = getThemeColors();
+
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center bg-gradient-to-r from-yellow-400 to-yellow-200 font-sans p-2 sm:p-4">
-      <h1 className={`${sizes.titleSize} font-black mb-2 md:mb-3 flex items-center gap-1 md:gap-2 text-center text-gray-800 tracking-wider`}>
-        🥛 MOO MILK RUSH
+    <div className={`min-h-screen flex flex-col items-center justify-center bg-gradient-to-r ${theme.bg} font-sans p-2 sm:p-4 relative overflow-hidden ${screenShake ? 'animate-pulse' : ''}`}>
+      {/* Background particles */}
+      {backgroundParticles.map((particle) => (
+        <div
+          key={particle.id}
+          className="absolute pointer-events-none text-blue-200 opacity-50"
+          style={{
+            left: particle.x,
+            top: particle.y,
+            fontSize: particle.size,
+            opacity: particle.opacity
+          }}
+        >
+          🥛
+        </div>
+      ))}
+
+      {/* Confetti */}
+      {confetti.map((conf) => (
+        <div
+          key={conf.id}
+          className="absolute pointer-events-none"
+          style={{
+            left: conf.x,
+            top: conf.y,
+            width: conf.size,
+            height: conf.size,
+            backgroundColor: conf.color,
+            borderRadius: '50%'
+          }}
+        />
+      ))}
+
+      <h1 className={`${sizes.titleSize} font-black mb-2 md:mb-3 flex items-center gap-1 md:gap-2 text-center ${theme.text} tracking-wider animate-bounce`}>
+        LAMUMU RUSH BY OVERFLOW
       </h1>
 
-      {/* Responsive score display */}
+      {/* Score display with animations */}
       <div className="grid grid-cols-2 gap-4 md:gap-8 mb-2 md:mb-4 text-sm md:text-xl font-black text-gray-800">
         <div className="text-center">
           <div className={`${sizes.scoreSize} font-black text-blue-600`}>Score</div>
-          <div className={`${sizes.scoreSize} font-black text-blue-800`}>{score}</div>
+          <div className={`${sizes.scoreSize} font-black text-blue-800 transform transition-transform hover:scale-110`}>
+            {score}
+          </div>
         </div>
         <div className="text-center">
           <div className={`${sizes.scoreSize} font-black text-green-600`}>High Score</div>
-          <div className={`${sizes.scoreSize} font-black text-green-800`}>{highScore}</div>
+          <div className={`${sizes.scoreSize} font-black text-green-800 transform transition-transform hover:scale-110`}>
+            {highScore}
+          </div>
         </div>
       </div>
 
@@ -363,16 +571,22 @@ export default function App() {
         </div>
       </div>
 
-      {/* Social links - moved above game card */}
+      {/* Combo counter */}
+      {combo > 1 && (
+        <div className="mb-2 text-lg md:text-xl font-black text-orange-600 animate-pulse">
+          Combo: {combo}x!
+        </div>
+      )}
+
+      {/* Social links */}
       <div className="mb-2 md:mb-4 text-center">
         <div className="text-xs md:text-sm font-black text-gray-700 flex flex-col md:flex-row gap-1 md:gap-4 justify-center items-center">
-          
           <span className="text-purple-600">
             <a 
               href="https://x.com/ade_overflow" 
               target="_blank" 
               rel="noopener noreferrer"
-              className="text-purple-600 hover:text-purple-800 font-black text-md"
+              className="text-purple-600 hover:text-purple-800 font-black text-md transition-colors"
             >
               @ade_overflow
             </a>
@@ -404,7 +618,7 @@ export default function App() {
 
       <div
         ref={gameAreaRef}
-        className={`relative ${sizes.gameArea} bg-yellow-50 border-2 md:border-4 border-yellow-300 rounded-lg md:rounded-xl overflow-hidden shadow-lg md:shadow-xl`}
+        className={`relative ${sizes.gameArea} bg-yellow-50 border-2 md:border-4 ${theme.border} rounded-lg md:rounded-xl overflow-hidden shadow-lg md:shadow-xl`}
         onTouchStart={handleTouchStart}
       >
         {/* Clickable cow mascot */}
@@ -416,31 +630,31 @@ export default function App() {
           <span className={`${sizes.cowEmoji} animate-bounce`}>🐮</span>
         </div>
 
-        {/* Responsive milk bottles */}
+        {/* Milk bottles with enhanced hover effects */}
         {milkBottles.map((milk) => (
           <div
             key={milk.id}
-            className={`absolute ${sizes.milkSize} cursor-pointer transition-all duration-150 hover:scale-110 ${
+            className={`absolute ${sizes.milkSize} cursor-pointer transition-all duration-150 hover:scale-110 hover:rotate-12 ${
               milk.isGolden ? "drop-shadow-[0_0_10px_gold] animate-pulse" : ""
             } ${activePowerUps.slowMotion ? "animate-pulse" : ""}`}
             style={{ left: milk.x, top: milk.y }}
             onClick={() => collectMilk(milk.id, milk.isGolden, milk.x, milk.y)}
           >
-            <span className={`${sizes.milkEmoji} ${milk.isGolden ? 'text-yellow-500' : 'text-blue-400'}`}>
+            <span className={`${sizes.milkEmoji} ${milk.isGolden ? 'text-yellow-500' : 'text-blue-400'} hover:drop-shadow-lg`}>
               {milk.isGolden ? '🥛' : '🥛'}
             </span>
           </div>
         ))}
 
-        {/* Responsive power-ups */}
+        {/* Power-ups with enhanced effects */}
         {powerUps.map((powerUp) => (
           <div
             key={powerUp.id}
-            className={`absolute ${sizes.powerUpSize} cursor-pointer animate-bounce drop-shadow-[0_0_8px_#FF6B6B]`}
+            className={`absolute ${sizes.powerUpSize} cursor-pointer animate-bounce drop-shadow-[0_0_8px_#FF6B6B] hover:scale-125 transition-transform`}
             style={{ left: powerUp.x, top: powerUp.y }}
             onClick={() => collectPowerUp(powerUp.id, powerUp.type, powerUp.x, powerUp.y)}
           >
-            <span className={sizes.powerUpEmoji}>
+            <span className={`${sizes.powerUpEmoji} hover:rotate-180 transition-transform duration-500`}>
               {powerUp.type === 'doublePoints' ? '⚡' :
                powerUp.type === 'timeFreeze' ? '❄️' : '🐌'}
             </span>
@@ -462,7 +676,25 @@ export default function App() {
           />
         ))}
 
-        {/* Responsive overlay */}
+        {/* Floating scores */}
+        {floatingScores.map((score) => (
+          <div
+            key={score.id}
+            className={`absolute pointer-events-none font-black text-lg md:text-xl ${
+              score.isGolden ? 'text-yellow-500' : 'text-blue-600'
+            }`}
+            style={{
+              left: score.x,
+              top: score.y,
+              opacity: score.life,
+              transform: `scale(${score.life})`
+            }}
+          >
+            +{score.points}
+          </div>
+        ))}
+
+        {/* Game overlay */}
         {!gameActive && (
           <div className="absolute inset-0 bg-white bg-opacity-90 flex items-center justify-center">
             <div className="text-center p-4">
@@ -472,14 +704,14 @@ export default function App() {
               <div className="flex flex-col gap-2 md:gap-3">
                 <button
                   onClick={startGame}
-                  className={`${sizes.buttonSize} bg-yellow-400 hover:bg-yellow-500 font-black rounded-lg shadow-md transition-colors text-gray-800`}
+                  className={`${sizes.buttonSize} bg-yellow-400 hover:bg-yellow-500 font-black rounded-lg shadow-md transition-all hover:scale-105 text-gray-800`}
                 >
                   {timeLeft === 0 ? "PLAY AGAIN" : "START GAME"}
                 </button>
                 {timeLeft === 0 && (
                   <button
                     onClick={handleTweetScore}
-                    className={`${sizes.buttonSize} bg-blue-400 hover:bg-blue-500 font-black rounded-lg shadow-md transition-colors text-white flex items-center justify-center gap-2`}
+                    className={`${sizes.buttonSize} bg-blue-400 hover:bg-blue-500 font-black rounded-lg shadow-md transition-all hover:scale-105 text-white flex items-center justify-center gap-2`}
                   >
                     <span>🐦</span>
                     Tweet Score
@@ -491,7 +723,7 @@ export default function App() {
         )}
       </div>
 
-      {/* Responsive instructions */}
+      {/* Instructions */}
       <div className="mt-2 md:mb-4 text-xs md:text-sm text-gray-600 text-center max-w-md font-bold px-2">
         <p>Click milk bottles to collect points! 🥛</p>
         <p>Golden bottles = 5 points, Regular = 1 point</p>
